@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CipherVault: InfoSec Cipher Suite</title>
+<style>
+:root{--paper:#EDF0F5;--card:#FFFFFF;--ink:#14213D;--muted:#566176;--line:#D3D9E4;--accent:#0E6E6A;--accent-ink:#FFFFFF;--key:#B45309;--err:#B42318;--soft:#F4F6FA;
+--mono:ui-monospace,"Cascadia Code",Consolas,Menlo,monospace;--sans:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--paper:#0E1525;--card:#17203A;--ink:#E7ECF7;--muted:#9CA8C0;--line:#2B3656;--accent:#4FD1C5;--accent-ink:#0E1525;--key:#F5B04C;--err:#FF9A90;--soft:#101933;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.5}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 18px 48px}
+h1{font-size:2rem;margin:0;letter-spacing:-.02em}
+.sub{margin:4px 0 24px;color:var(--muted)}
+.grid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:860px){.grid{grid-template-columns:360px minmax(0,1fr);align-items:start}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+label,.lbl{display:block;font-weight:600;font-size:.92rem;margin:16px 0 6px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg input{position:absolute;opacity:0}
+.seg label{margin:0;text-align:center;padding:9px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--muted)}
+.seg input:checked+label{background:var(--accent);color:var(--accent-ink)}
+.seg input:focus-visible+label{outline:3px solid var(--key);outline-offset:2px}
+textarea,input[type=text],select{width:100%;font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{min-height:110px;resize:vertical;font-family:var(--mono)}
+input[type=text]{font-family:var(--mono)}
+:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+.hint{color:var(--muted);font-size:.85rem;margin:6px 0 0}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 16px;cursor:pointer;background:var(--accent);color:var(--accent-ink);width:100%;margin-top:20px}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent);width:auto;margin:0;padding:6px 12px}
+.err{color:var(--err);font-weight:600;margin:12px 0 0;min-height:1.4em}
+.out{font-family:var(--mono);font-size:1.15rem;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;min-height:64px;overflow-wrap:anywhere;white-space:pre-wrap}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h2{font-size:1.05rem;margin:0}
+.steps{margin-top:24px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin-top:10px}
+table{border-collapse:collapse;font-family:var(--mono);font-size:.95rem;width:max-content;min-width:100%}
+th,td{padding:7px 10px;text-align:center;border-bottom:1px solid var(--line)}
+tr:last-child th,tr:last-child td{border-bottom:0}
+th{position:sticky;left:0;background:var(--card);text-align:left;font-family:var(--sans);font-size:.82rem;color:var(--muted);font-weight:600;white-space:nowrap}
+tr.k td{color:var(--key);font-weight:700}
+tr.o td{color:var(--accent);font-weight:700;font-size:1.1rem}
+.note{color:var(--muted);font-size:.88rem;margin:8px 0 0}
+[hidden]{display:none!important}
+.check{display:flex;gap:10px;align-items:flex-start;margin-top:16px}
+.check label{margin:0;font-weight:600}
+.check input{margin-top:5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CipherVault</h1>
+  <p class="sub">Encrypt and decrypt text with our group’s five ciphers.</p>
+
+  <div class="grid">
+    <section class="card" aria-label="Cipher controls">
+      <div class="lbl" id="modeLbl" style="margin-top:0">What do you want to do?</div>
+      <div class="seg" role="radiogroup" aria-labelledby="modeLbl">
+        <input type="radio" name="mode" id="mEnc" value="enc" checked><label for="mEnc">Encrypt</label>
+        <input type="radio" name="mode" id="mDec" value="dec"><label for="mDec">Decrypt</label>
+      </div>
+
+      <label for="text" id="textLbl">Plaintext</label>
+      <textarea id="text" placeholder="Type or paste your message"></textarea>
+
+      <label for="algo">Algorithm</label>
+      <select id="algo"></select>
+      <p class="hint" id="owner"></p>
+
+      <div id="keyBox">
+        <label for="key">Key</label>
+        <input type="text" id="key" autocomplete="off" spellcheck="false">
+        <p class="hint" id="keyHint"></p>
+      </div>
+
+      <div class="check" id="bfBox" hidden>
+        <input type="checkbox" id="bf"><label for="bf">I don’t know the key (brute force: try every shift)</label>
+      </div>
+
+      <button type="button" id="go">Generate ciphertext</button>
+      <p class="err" id="err" role="alert"></p>
+    </section>
+
+    <section aria-label="Result">
+      <div class="card">
+        <div class="row"><h2 id="outLbl">Ciphertext</h2><button type="button" class="ghost" id="copy">Copy</button></div>
+        <div class="out" id="out" style="margin-top:10px">Your result will appear here.</div>
+
+        <div class="steps" id="stepsBox" hidden>
+          <h2>Step by step</h2>
+          <p class="note" id="formula"></p>
+          <div class="scroll"><table id="steps"></table></div>
+          <p class="note" id="cap"></p>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ---------- Algorithm registry ----------
+   Each member owns ONE entry below. Each entry has:
+   name, owner, needsKey, keyHint, run(text, key, isEncrypt) -> { text, table? }
+   The dropdown reads the ALGOS list at the bottom of this section. */
+
+const mod = (a, m) => ((a % m) + m) % m;
+
+// Builds the "Step by step" table: defs = [[label, fn(item), cssClass], ...]
+function makeTable(note, items, defs) {
+  const shown = items.slice(0, 60);
+  return {
+    note,
+    rows: defs.map(([label, fn, cls]) => ({ label, cls, cells: shown.map(fn) })),
+    cap: items.length > shown.length ? 'Showing the first ' + shown.length + ' steps.' : ''
+  };
+}
+
+// Shifts only letters (keeps case); spaces, digits and symbols stay as they are.
+function mapLetters(text, fn) {
+  let out = '';
+  for (const ch of text) {
+    const up = ch >= 'A' && ch <= 'Z', low = ch >= 'a' && ch <= 'z';
+    if (up || low) {
+      const base = up ? 65 : 97;
+      out += String.fromCharCode(base + fn(ch.charCodeAt(0) - base));
+    } else out += ch;
+  }
+  return out;
+}
+
+/* ---- Roll 009: XOR (simple) ---- */
+const XOR = {
+  name: 'XOR (simple)', owner: 'Roll 009', needsKey: true,
+  keyHint: 'Any text. The key repeats over your message. The ciphertext is shown as hex; paste that hex back to decrypt.',
+  run(text, key, enc) {
+    const keyBytes = new TextEncoder().encode(key);
+    let data;
+    if (enc) {
+      data = new TextEncoder().encode(text);
+    } else {
+      const hex = text.replace(/\s+/g, '');
+      if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length % 2) throw new Error('Paste the ciphertext exactly as hex, like 1F 3A 4C.');
+      data = new Uint8Array(hex.length / 2);
+      for (let i = 0; i < data.length; i++) data[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    }
+    const res = data.map((b, i) => b ^ keyBytes[i % keyBytes.length]);
+    if (enc) return { text: Array.from(res, b => b.toString(16).padStart(2, '0')).join(' ').toUpperCase() };
+    try {
+      return { text: new TextDecoder('utf-8', { fatal: true }).decode(res) };
+    } catch (e) {
+      throw new Error('That key did not give readable text. Check the key and the ciphertext.');
+    }
+  }
+};
+
+/* ---- Roll 050: Hill cipher (generalised, any n x n key matrix) ---- */
+function det(M) {
+  const n = M.length;
+  if (n === 1) return M[0][0];
+  let d = 0;
+  for (let j = 0; j < n; j++) {
+    const minor = M.slice(1).map(r => r.filter((_, c) => c !== j));
+    d += (j % 2 ? -1 : 1) * M[0][j] * det(minor);
+  }
+  return d;
+}
+function modInv(a, m) {
+  for (let x = 1; x < m; x++) if ((a * x) % m === 1) return x;
+  return null;
+}
+// K^-1 = det(K)^-1 * adj(K) mod 26
+function inverse(M, di) {
+  return M.map((_, i) => M.map((_, j) => {
+    const minor = M.filter((_, r) => r !== j).map(r => r.filter((_, c) => c !== i));
+    return mod(di * ((i + j) % 2 ? -1 : 1) * det(minor), 26);
+  }));
+}
+function parseMatrix(key) {
+  let nums;
+  if (/^[A-Za-z]+$/.test(key)) {
+    nums = [...key.toUpperCase()].map(c => c.charCodeAt(0) - 65);
+  } else {
+    const t = key.split(/[\s,;]+/).filter(Boolean);
+    if (!t.length || !t.every(x => /^-?\d+$/.test(x)))
+      throw new Error('Write the key as numbers like 3 3 2 5, or as a word of n×n letters like GYBNQKURP.');
+    nums = t.map(x => mod(parseInt(x, 10), 26));
+  }
+  const n = Math.round(Math.sqrt(nums.length));
+  if (n < 2 || n > 6 || n * n !== nums.length)
+    throw new Error('The key needs n×n values (4, 9, 16 …) with n from 2 to 6. You gave ' + nums.length + '.');
+  return Array.from({ length: n }, (_, r) => nums.slice(r * n, r * n + n));
+}
+const fmt = m => m.map(r => r.join(' ')).join(' / ');
+
+const Hill = {
+  name: 'Hill cipher (generalised)', owner: 'Roll 050', needsKey: true,
+  keyHint: 'Matrix as n×n numbers, row by row, for example 3 3 2 5 (a 2×2 key). A word of n×n letters like GYBNQKURP also works. The matrix must be invertible mod 26.',
+  run(text, key, enc) {
+    const M = parseMatrix(key), n = M.length;
+    const letters = text.toUpperCase().replace(/[^A-Z]/g, '');
+    if (!letters) throw new Error('Hill cipher works on letters. Type at least one letter.');
+    const dm = mod(det(M), 26), di = modInv(dm, 26);
+    if (di === null) throw new Error('This matrix cannot be used: its determinant (' + dm + ') shares a factor with 26. Try another matrix.');
+    let use = M, s = letters;
+    if (enc) { while (s.length % n) s += 'X'; }
+    else {
+      if (s.length % n) throw new Error('The ciphertext length must be a multiple of ' + n + ' letters.');
+      use = inverse(M, di);
+    }
+    const blocks = [];
+    let out = '';
+    for (let b = 0; b < s.length; b += n) {
+      const blk = s.slice(b, b + n);
+      const v = [...blk].map(c => c.charCodeAt(0) - 65);
+      const r = use.map(row => mod(row.reduce((acc, x, j) => acc + x * v[j], 0), 26));
+      const o = r.map(x => String.fromCharCode(65 + x)).join('');
+      out += o;
+      blocks.push({ blk, nums: v.join(' '), res: r.join(' '), o });
+    }
+    const note = enc
+      ? 'Each block of ' + n + ' letters is a column vector P (A = 0 up to Z = 25). C = (K × P) mod 26. K = [' + fmt(M) + '], det(K) = ' + dm + '. Spaces and symbols are removed and X pads the end.'
+      : 'P = (K⁻¹ × C) mod 26, where K⁻¹ = det(K)⁻¹ × adj(K) mod 26. Here det(K)⁻¹ = ' + di + ' and K⁻¹ = [' + fmt(use) + '].';
+    return { text: out, table: makeTable(note, blocks, [
+      ['Block', x => x.blk, ''],
+      ['Numbers', x => x.nums, 'k'],
+      [enc ? 'K × P mod 26' : 'K⁻¹ × C mod 26', x => x.res, ''],
+      ['Output', x => x.o, 'o']
+    ]) };
+  }
+};
+
+/* ---- Roll 059: Vigenère family, Porta cipher ---- */
+const Porta = {
+  name: 'Vigenère (Porta cipher)', owner: 'Roll 059', needsKey: true,
+  keyHint: 'Letters only, for example KEY. Key letters work in pairs (A/B, C/D …) and each pair picks one of 13 alphabets. The same steps encrypt and decrypt.',
+  run(text, key) {
+    if (!/^[A-Za-z]+$/.test(key)) throw new Error('Enter a key made of letters only, like KEY.');
+    const K = key.toUpperCase();
+    let i = 0, out = '';
+    const cols = [];
+    for (const ch of text) {
+      const up = ch >= 'A' && ch <= 'Z', low = ch >= 'a' && ch <= 'z';
+      if (up || low) {
+        const base = up ? 65 : 97;
+        const p = ch.charCodeAt(0) - base;
+        const kl = K[i % K.length];
+        const k = (kl.charCodeAt(0) - 65) >> 1;           // pair number 0..12
+        const c = p < 13 ? 13 + mod(p - k, 13) : mod(p - 13 + k, 13);
+        const o = String.fromCharCode(base + c);
+        out += o;
+        cols.push({ ch, kl, k, p, o });
+        i++;
+      } else out += ch;                                   // spaces and symbols stay
+    }
+    const note = 'Key letters pair up (A/B = 0, C/D = 1 … Y/Z = 12), so k = ⌊K ÷ 2⌋. If the letter is A–M: C = 13 + ((P − k) mod 13). If it is N–Z: C = ((P − 13) + k) mod 13. Spaces and symbols are skipped and do not use up a key letter.';
+    return { text: out, table: makeTable(note, cols, [
+      ['Input', x => x.ch, ''],
+      ['Key letter', x => x.kl, 'k'],
+      ['k', x => x.k, 'k'],
+      ['Input number', x => x.p, ''],
+      ['Output', x => x.o, 'o']
+    ]) };
+  }
+};
+
+/* ---- Roll 236: Caesar cipher (+ brute force attack) ---- */
+const Caesar = {
+  name: 'Caesar (with brute force)', owner: 'Roll 236', needsKey: true,
+  keyHint: 'A whole number for the shift, for example 3. To decrypt without the key, tick brute force.',
+  run(text, key, enc) {
+    if (!/^-?\d+$/.test(key)) throw new Error('Enter the shift as a whole number, like 3.');
+    const s = mod(parseInt(key, 10), 26);
+    return { text: mapLetters(text, n => enc ? (n + s) % 26 : (n - s + 26) % 26) };
+  },
+  // Brute force: try every shift 1..25 and mark the line that looks most like English.
+  brute(text) {
+    const score = t => [...t.toLowerCase()].filter(c => 'etaoinshr'.includes(c)).length;
+    const tries = [];
+    for (let s = 1; s < 26; s++) {
+      const t = mapLetters(text, n => (n - s + 26) % 26);
+      tries.push({ s, t, sc: score(t) });
+    }
+    const best = tries.reduce((a, b) => (b.sc > a.sc ? b : a));
+    const lines = tries.map(x => 'Shift ' + String(x.s).padStart(2, ' ') + ': ' + x.t + (x === best ? '   <-- most likely' : ''));
+    return { text: 'Tried all 25 shifts. The marked line is only a guess, so read the list to be sure.\n\n' + lines.join('\n') };
+  }
+};
+
+/* ---- Roll 241: ROT13 ---- */
+const ROT13 = {
+  name: 'ROT13', owner: 'Roll 241', needsKey: false, keyHint: '',
+  // Shift by 13, so applying it twice gives the original text.
+  run(text) { return { text: mapLetters(text, n => (n + 13) % 26) }; }
+};
+
+const ALGOS = [XOR, Hill, Porta, Caesar, ROT13];
+
+/* ---------- UI ---------- */
+const $ = id => document.getElementById(id);
+const algoSel = $('algo');
+ALGOS.forEach((a, i) => {
+  const o = document.createElement('option');
+  o.value = i;
+  o.textContent = a.name;
+  algoSel.appendChild(o);
+});
+algoSel.value = ALGOS.indexOf(Porta);
+
+const isEnc = () => $('mEnc').checked;
+
+function refresh() {
+  const a = ALGOS[algoSel.value], enc = isEnc();
+  const bf = !!a.brute && !enc && $('bf').checked;
+  $('textLbl').textContent = enc ? 'Plaintext' : 'Ciphertext';
+  $('outLbl').textContent = bf ? 'Possible plaintexts' : (enc ? 'Ciphertext' : 'Plaintext');
+  $('go').textContent = bf ? 'Run brute force' : (enc ? 'Generate ciphertext' : 'Recover plaintext');
+  $('owner').textContent = 'Owned by ' + a.owner;
+  $('bfBox').hidden = !(a.brute && !enc);
+  $('keyBox').hidden = !a.needsKey || bf;
+  $('keyHint').textContent = a.keyHint;
+  $('err').textContent = '';
+}
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', refresh));
+algoSel.addEventListener('change', refresh);
+$('bf').addEventListener('change', refresh);
+
+function renderTable(t) {
+  const box = $('stepsBox'), tb = $('steps');
+  tb.textContent = '';
+  if (!t) { box.hidden = true; return; }
+  t.rows.forEach(r => {
+    const tr = document.createElement('tr');
+    if (r.cls) tr.className = r.cls;
+    const th = document.createElement('th');
+    th.textContent = r.label;
+    tr.appendChild(th);
+    r.cells.forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    tb.appendChild(tr);
+  });
+  $('formula').textContent = t.note;
+  $('cap').textContent = t.cap || '';
+  box.hidden = false;
+}
+
+$('go').addEventListener('click', () => {
+  const a = ALGOS[algoSel.value], enc = isEnc();
+  const bf = !!a.brute && !enc && $('bf').checked;
+  const text = $('text').value;
+  $('err').textContent = '';
+  if (!text.trim()) { $('err').textContent = 'Type a message first.'; return; }
+  if (a.needsKey && !bf && !$('key').value.trim()) { $('err').textContent = 'Enter a key to continue.'; return; }
+  try {
+    const res = bf ? a.brute(text) : a.run(text, $('key').value.trim(), enc);
+    $('out').textContent = res.text;
+    renderTable(res.table);
+  } catch (e) {
+    $('err').textContent = e.message;
+    $('out').textContent = 'Your result will appear here.';
+    $('stepsBox').hidden = true;
+  }
+});
+
+$('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('out').textContent);
+    $('copy').textContent = 'Copied';
+    setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500);
+  } catch (e) {
+    $('err').textContent = 'Copy is not available here. Select the text and copy it yourself.';
+  }
+});
+
+refresh();
+</script>
+</body>
+</html>
